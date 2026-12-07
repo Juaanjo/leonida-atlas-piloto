@@ -11,7 +11,7 @@ export function generateCode(cryptoProvider = globalThis.crypto) {
  return Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('').match(/.{1,4}/g).join('-');
 }
 
-export function createEngine({profile, storage, rpc, known=valid, seed=[], onUpdate=()=>{}, onStatus=()=>{}}) {
+export function createEngine({profile, storage, rpc, known=valid, seed=[], onUpdate=()=>{}, onStatus=()=>{}, onAccessLost=()=>{}}) {
  const key = 'leonida-atlas-sync-pilot:'+profile;
  let saved;
  try { saved=JSON.parse(storage.getItem(key) || 'null'); } catch { saved=null; }
@@ -66,8 +66,10 @@ export function createEngine({profile, storage, rpc, known=valid, seed=[], onUpd
      ? 'Había cambios más recientes en otro dispositivo. Se conservaron esos cambios.'
      : Object.keys(queue).length ? 'Hay cambios pendientes de sincronizar.' : 'Progreso sincronizado.');
     return true;
-   } catch {
-    if(!stopped) onStatus('No se pudo sincronizar. Tus cambios siguen guardados en este dispositivo.');
+   } catch(err) {
+    const message=String(err?.message||err);
+    if(!stopped && /ATLAS_SESSION_REVOKED|ATLAS_PROFILE_MISMATCH/.test(message)) onAccessLost(message);
+    else if(!stopped) onStatus('No se pudo sincronizar. Tus cambios siguen guardados en este dispositivo.');
     return false;
    }
   })().finally(()=>{

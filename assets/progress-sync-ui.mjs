@@ -1,6 +1,6 @@
 import {createEngine,generateCode,normalizeCode} from './progress-sync-engine.mjs';
 
-export async function initProgressSync({config, card, readGuest, showVisits, isKnown}) {
+export async function initProgressSync({config, card, readGuest, writeGuest, showVisits, isKnown}) {
  const $=id=>document.getElementById(id);
  const storage=localStorage, pointer='leonida-atlas-sync-active-pilot';
  if(!config || (!config.createClient && (!config.url||!config.publicKey))) return null;
@@ -18,6 +18,8 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
   $('atlasSyncGoogle').hidden=config.googleEnabled===false;
   $('atlasSyncJoin').hidden=active;
   $('atlasSyncManage').hidden=!active;
+  const controls=$('atlasSyncPrivacy');
+  if(controls){controls.hidden=!active;if(!active)controls.open=false;}
   $('atlasSyncLink').hidden=config.googleEnabled===false || !active || session?.user?.identities?.some(i=>i.provider==='google');
  };
  const withBusy=fn=>async(...args)=>{
@@ -28,13 +30,16 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
    status(msg.includes('ATLAS_SIGNIN_VERIFICATION') ? 'No se completó la verificación. Comprueba tu conexión y vuelve a intentarlo.'
     : msg.includes('ATLAS_CODE_INVALID') ? 'Ese código no es válido. Revísalo y vuelve a probar.'
     : msg.includes('ATLAS_OTHER_PROFILE') ? 'Esta sesión ya tiene otro progreso. Desconéctala antes de recuperar un código.'
+    : msg.includes('ATLAS_SESSION_REVOKED') ? 'Esta sesión ya no tiene acceso. Desconecta y vuelve a entrar con Google o con el código nuevo.'
+    : msg.includes('ATLAS_PROFILE_MISMATCH') ? 'Esa copia online ya no está disponible. Tus visitas locales no han cambiado.'
+    : msg.includes('ATLAS_LOCAL_SAVE') ? 'No se pudo guardar una copia en este dispositivo. No se ha borrado lo guardado online.'
     : msg.includes('ATLAS_OTHER_TAB') ? 'La sincronización está abierta en otra pestaña de este navegador.'
     : msg.includes('ATLAS_CODE_EXISTS') ? 'Ya hay un código. Pulsa «Cambiar mi código» para generar otro.'
     : msg.includes('identity_already_exists') ? 'Esa cuenta de Google ya está vinculada a otro progreso. Tus visitas no han cambiado.'
     : 'No se pudo completar. Tus visitas guardadas no han cambiado.');
   } finally {$('atlasSyncForm').removeAttribute('aria-busy');}
  };
- let client,engine,release,uid,profile,authConfig, poll;
+ let client,engine,release,uid,profile,authConfig,poll,privacyAction=false;
  const site=new URL(location.href);
  const oauthIntent=site.searchParams.get('atlas_sync');
  const oauthError=site.searchParams.get('error_code') || new URLSearchParams(location.hash.slice(1)).get('error_code');
@@ -50,6 +55,7 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
   return data.session;
  }
  async function ensureSession(){
+  if(signingOut)await signingOut.catch(()=>{});
   const existing=await getSession();
   if(existing) return existing;
   const proof=getCaptchaToken ? await getCaptchaToken() : null;
@@ -74,6 +80,28 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
   release?.();release=null;
   setButtons(false);showVisits(new Set(readGuest()));
  }
+ function clearCloud(profileId){
+  clearCode();
+  // Stop in-flight callbacks before purging the cached snapshot.
+  deactivate();
+  try {storage.removeItem(pointer);}catch{}
+  if(profileId)try {storage.removeItem('leonida-atlas-sync-pilot:'+profileId);}catch{}
+ }
+ function loseCloud(reason){
+  const was=profile;
+  clearCloud(was);
+  status(reason.includes('ATLAS_SESSION_REVOKED')
+   ? 'Esta sesión se cerró desde otro dispositivo. Vuelve a entrar con Google o con el código nuevo.'
+   : 'La copia online ya no está disponible. Se muestran las visitas locales.');
+  // A stale Supabase session must not be used by ensureSession on retry.
+  void signOutLocal();
+ }
+ let signingOut;
+ function signOutLocal(){
+  if(!signingOut)signingOut=Promise.resolve().then(()=>client.auth.signOut({scope:'local'}))
+   .finally(()=>{signingOut=null;});
+  return signingOut.catch(()=>({error:true}));
+ }
  async function activate(session, wanted, shouldAsk){
   if(engine && uid===session.user.id && profile===wanted){await engine.pulse();return;}
   if(engine) deactivate();
@@ -82,7 +110,8 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
    const seed=shouldAsk && !storage.getItem('leonida-atlas-sync-pilot:'+wanted) ? [...readGuest()].filter(isKnown) : [];
    const include=seed.length>0 && window.confirm('¿Añadir las '+seed.length+' visitas de este navegador a tu progreso online? Los puntos desmarcados en la nube no se vuelven a marcar.');
    const next=createEngine({profile:wanted,storage,rpc:call,known:isKnown,seed:include?seed:[],
-    onStatus:status,onUpdate:set=>{if(engine===next)showVisits(set);}});
+    onStatus:status,onUpdate:set=>{if(engine===next)showVisits(set);},
+    onAccessLost:reason=>{if(engine===next&&!privacyAction)loseCloud(reason);}});
    const initial=next.initialize();
    storage.setItem(pointer,JSON.stringify({uid:session.user.id,profile:wanted}));
    engine=next;uid=session.user.id;profile=wanted;
@@ -148,6 +177,37 @@ export async function initProgressSync({config, card, readGuest, showVisits, isK
   const {error}=await client.auth.signOut({scope:'local'});
   if(error) throw error;
   storage.removeItem(pointer);clearCode();deactivate();status('Desconectado. Se muestran las visitas locales.');
+ });
+ const revoke=$('atlasSyncRevokeOthers');
+ if(revoke)revoke.onclick=withBusy(async()=>{
+  if(!engine||!profile||!confirm('¿Cerrar las demás sesiones y cambiar el código? Solo esta sesión seguirá conectada. Se desvincularán las cuentas que se añadieron desde otras sesiones por código. Si quieres conservar tu acceso por Google, entra con Google antes de hacerlo.'))return;
+  const code=generateCode();
+  await call('la_sync_revoke_others',{p_profile:profile,p_code:normalizeCode(code)});
+  clearCode();showCode(code);
+  status('Demás sesiones cerradas. Usa el código nuevo para volver a conectar otros dispositivos.');
+ });
+ const del=$('atlasSyncDeleteCloud');
+ if(del)del.onclick=withBusy(async()=>{
+  if(!engine||!profile||!confirm('¿Borrar la copia online para todos los dispositivos? No se puede deshacer. En este dispositivo se conservarán las visitas locales y las que ves ahora.'))return;
+  const removing=profile;
+  // Refuse to delete the remote copy if the browser cannot store a safe local one first.
+  try{
+   if(typeof writeGuest!=='function')throw new Error();
+   writeGuest(new Set([...readGuest(),...engine.snapshot()]));
+  }catch{throw new Error('ATLAS_LOCAL_SAVE');}
+  privacyAction=true;
+  try{
+   try {await call('la_sync_delete',{p_profile:removing});}
+   catch(err){
+    // If the server committed but the reply dropped, only a confirmed missing membership counts.
+    let still;
+    try{still=await call('la_sync_profile',{p_create:false});}catch{throw err;}
+    if(still!==null)throw err;
+   }
+   clearCloud(removing);
+   status('Copia online borrada. Tus visitas siguen guardadas en este dispositivo.');
+   void signOutLocal();
+  }finally{privacyAction=false;}
  });
  const catchup=()=>{if(!document.hidden&&navigator.onLine) engine?.pulse();};
  window.addEventListener('online',catchup);

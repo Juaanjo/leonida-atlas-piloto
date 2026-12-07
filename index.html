@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es" data-type="software">
 <head>
-<script type="importmap">{"imports":{"./assets/progress-sync-ui.mjs":"./assets/progress-sync-ui.mjs?v=20261207c","./assets/progress-sync-turnstile.mjs":"./assets/progress-sync-turnstile.mjs?v=20261207c"}}</script>
+<script type="importmap">{"imports":{"./assets/progress-sync-engine.mjs":"./assets/progress-sync-engine.mjs?v=20261207h","./assets/progress-sync-ui.mjs":"./assets/progress-sync-ui.mjs?v=20261207h","./assets/progress-sync-turnstile.mjs":"./assets/progress-sync-turnstile.mjs?v=20261207c"}}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="page-type" content="software">
@@ -1037,6 +1037,14 @@ body {--bottom-dock:calc(49px + env(safe-area-inset-bottom,0px))}
        <button class="btn secondary" type="button" id="atlasSyncRotate">Cambiar mi código</button>
        <button class="btn secondary" type="button" id="atlasSyncDisconnect">Desconectar</button>
       </div>
+      <details id="atlasSyncPrivacy" hidden>
+       <summary>Privacidad y dispositivos</summary>
+       <p>Si compartiste el código por error, puedes cerrar las demás sesiones y generar otro. Hazlo desde Google si quieres conservar esa cuenta vinculada.</p>
+       <div class="backup-buttons">
+        <button class="btn secondary" type="button" id="atlasSyncRevokeOthers">Cerrar las demás sesiones</button>
+        <button class="btn secondary" type="button" id="atlasSyncDeleteCloud">Borrar copia online</button>
+       </div>
+      </details>
       <div id="atlasSyncCodeBox" hidden>
        <p>Guarda el código en privado. Si lo pierdes y no tienes ningún dispositivo conectado ni Google vinculado, no podrás recuperar tu copia online.</p>
        <label for="atlasSyncSecret">Tu código privado</label>
@@ -3488,6 +3496,7 @@ if (window.ATLAS_SYNC_CONFIG) import('./assets/progress-sync-ui.mjs').then(({ini
  initProgressSync({
   config:window.ATLAS_SYNC_CONFIG, card:$('atlasSyncCard'), isKnown:id=>byId.has(id),
   readGuest:()=>{try{return new Set(JSON.parse(localStorage.getItem(KEY)||'[]').filter(id=>byId.has(id)));}catch{return new Set();}},
+  writeGuest:visits=>localStorage.setItem(KEY,JSON.stringify([...visits].filter(id=>byId.has(id)))),
   showVisits:visits=>{
    if (done.size===visits.size && [...visits].every(id=>done.has(id))) return;
    done=visits;
