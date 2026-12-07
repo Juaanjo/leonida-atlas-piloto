@@ -11,8 +11,8 @@ function provider(){
   const timer=setTimeout(fail,15000);
   script.onerror=fail;
   script.onload=()=>{
-   if(!window.turnstile?.ready){fail();return;}
-   window.turnstile.ready(()=>{clearTimeout(timer);resolve(window.turnstile);});
+   if(!window.turnstile?.render){fail();return;}
+   clearTimeout(timer);resolve(window.turnstile);
   };
   document.head.append(script);
  }).catch(err=>{loading=null;throw err;});
