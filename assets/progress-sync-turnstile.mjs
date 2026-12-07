@@ -8,7 +8,7 @@ function provider(){
   const script=document.createElement('script');
   script.src=API; script.async=true;
   const fail=()=>{clearTimeout(timer);script.remove();reject(unavailable());};
-  const timer=setTimeout(fail,15000);
+  const timer=setTimeout(fail,10000);
   script.onerror=fail;
   script.onload=()=>{
    if(!window.turnstile?.render){fail();return;}
@@ -19,28 +19,32 @@ function provider(){
  return loading;
 }
 
-export function makeCaptcha({sitekey, mount, notify=()=>{}}){
+export function makeCaptcha({sitekey, mount, notify=()=>{},waitMs=35000}){
  let pending;
  return ()=>pending??=(async()=>{
+  mount.parentElement?.prepend(mount);
   mount.hidden=false;
-  notify('Verificando que eres una persona…');
+  notify('Cargando la comprobación de seguridad…');
   try {
    const api=await provider();
+   notify('Completa la verificación si aparece una casilla.');
    return await new Promise((resolve,reject)=>{
     let id,finished=false;
     const finish=(token)=>{
      if(finished)return;
      finished=true;
      clearTimeout(limit);
-     if(id!=null)api.remove(id);
-     if(token)resolve(token);else reject(unavailable());
+     if(id!=null)try{api.remove(id);}catch{}
+     if(typeof token==='string'&&token){notify('Verificación completada. Conectando el progreso…');resolve(token);}
+     else reject(unavailable());
     };
-    const limit=setTimeout(()=>finish(),120000);
+    const limit=setTimeout(()=>finish(),waitMs);
     try {
-     id=api.render(mount,{sitekey,action:'atlas_progress',theme:'auto',language:'es',appearance:'interaction-only',
+     id=api.render(mount,{sitekey,action:'atlas_progress',theme:'auto',language:'es',appearance:'always',size:mount.clientWidth<300?'compact':'flexible',
       'response-field':false,retry:'never',callback:finish,'error-callback':()=>{finish();return true;},
       'timeout-callback':()=>finish(),'expired-callback':()=>finish(),'unsupported-callback':()=>finish()});
-     if(finished&&id!=null)api.remove(id);
+     if(finished&&id!=null)try{api.remove(id);}catch{}
+     if(!finished)mount.scrollIntoView?.({block:'nearest'});
     } catch {finish();}
    });
   } finally {mount.hidden=true;mount.replaceChildren();}
