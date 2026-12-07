@@ -4,7 +4,15 @@ export async function initProgressSync({config, card, readGuest, writeGuest, sho
  const $=id=>document.getElementById(id);
  const storage=localStorage, pointer='leonida-atlas-sync-active-pilot';
  if(!config || (!config.createClient && (!config.url||!config.publicKey))) return null;
- const status=msg=>$('atlasSyncStatus').textContent=msg;
+ const status=(msg,kind='info')=>{
+  if (/^(Progreso sincronizado|Copia online borrada|Demás sesiones cerradas|Código creado|Código copiado)/.test(msg)) kind='success';
+  else if (/^(No se pudo|Ese código|Esta sesión|Esa copia|Google no|Otro dispositivo)/.test(msg)) kind='warning';
+  const feedback=$('atlasSyncFeedback'), label=$('atlasSyncStatus');
+  feedback.hidden=false;
+  feedback.dataset.kind=kind;
+  $('atlasSyncFeedbackIcon').textContent=kind==='success'?'✓':kind==='warning'?'!':'·';
+  if(label.textContent!==msg) label.textContent=msg;
+ };
  let getCaptchaToken=config.getCaptchaToken;
  if(!getCaptchaToken && config.turnstileSiteKey){
   const mount=document.createElement('div');
@@ -161,7 +169,7 @@ export async function initProgressSync({config, card, readGuest, writeGuest, sho
   if(!confirm('¿Generar otro código? El código anterior dejará de servir. Los dispositivos ya vinculados seguirán conectados.'))return;
   clearCode();await generate(true);
  });
- $('atlasSyncRefresh').onclick=withBusy(async()=>{await engine?.pulse();});
+ $('atlasSyncRefresh').onclick=withBusy(async()=>{if(engine){status('Sincronizando…');await engine.pulse();}});
  $('atlasSyncHideCode').onclick=clearCode;
  $('atlasSyncCopyCode').onclick=withBusy(async()=>{
   await navigator.clipboard.writeText($('atlasSyncSecret').value);status('Código copiado.');

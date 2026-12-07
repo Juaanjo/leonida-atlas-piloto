@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es" data-type="software">
 <head>
-<script type="importmap">{"imports":{"./assets/progress-sync-engine.mjs":"./assets/progress-sync-engine.mjs?v=20261207h","./assets/progress-sync-ui.mjs":"./assets/progress-sync-ui.mjs?v=20261207h","./assets/progress-sync-turnstile.mjs":"./assets/progress-sync-turnstile.mjs?v=20261207c"}}</script>
+<script type="importmap">{"imports":{"./assets/progress-sync-engine.mjs":"./assets/progress-sync-engine.mjs?v=20261207h","./assets/progress-sync-ui.mjs":"./assets/progress-sync-ui.mjs?v=20261207i","./assets/progress-sync-turnstile.mjs":"./assets/progress-sync-turnstile.mjs?v=20261207c"}}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="page-type" content="software">
@@ -237,7 +237,12 @@ select {padding:6px 9px;max-width:100%}
 #atlasSyncCard .backup-buttons {flex-wrap:wrap}
 #atlasSyncCard input {display:block;width:100%;margin:5px 0 8px;padding:8px;min-height:44px;background:var(--paper);color:var(--ink);border:1px solid var(--rule)}
 #atlasSyncCard details {margin-top:8px}
-#atlasSyncStatus:empty,#storageStatus:empty {display:none}
+#atlasSyncFeedback {display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;padding:9px 11px;border:1px solid #776782;border-left-width:3px;border-radius:4px;background:#282130;color:#fff4fb}
+#atlasSyncFeedback[data-kind="success"] {border-color:#518b76;background:#183830;color:#d4ffed}
+#atlasSyncFeedback[data-kind="warning"] {border-color:#b7844f;background:#3c2c22;color:#ffe4bf}
+#atlasSyncFeedbackIcon {flex:none;font-weight:800;line-height:1.45}
+#atlasSyncStatus {margin:0;font:650 14px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+#storageStatus:empty {display:none}
 #storageStatus {margin-top:8px}
 #resetProgress {margin-top:12px;border-color:transparent;text-decoration:underline;text-underline-offset:.2em}
 footer.wrap {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--muted);padding:12px 0 20px;font-size:12px}
@@ -1037,6 +1042,10 @@ body {--bottom-dock:calc(49px + env(safe-area-inset-bottom,0px))}
        <button class="btn secondary" type="button" id="atlasSyncRotate">Cambiar mi código</button>
        <button class="btn secondary" type="button" id="atlasSyncDisconnect">Desconectar</button>
       </div>
+      <div id="atlasSyncFeedback" hidden>
+       <span id="atlasSyncFeedbackIcon" aria-hidden="true"></span>
+       <p id="atlasSyncStatus" role="status" aria-atomic="true"></p>
+      </div>
       <details id="atlasSyncPrivacy" hidden>
        <summary>Privacidad y dispositivos</summary>
        <p>Si compartiste el código por error, puedes cerrar las demás sesiones y generar otro. Hazlo desde Google si quieres conservar esa cuenta vinculada.</p>
@@ -1055,7 +1064,7 @@ body {--bottom-dock:calc(49px + env(safe-area-inset-bottom,0px))}
        </div>
       </div>
      </div>
-     <p id="atlasSyncStatus" role="status" class="muted"></p>
+
     </section>
     <section class="backup" aria-labelledby="backupTitle">
      <h3 id="backupTitle">Llevar progreso a otro dispositivo</h3>
